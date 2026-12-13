@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": ["superpowers@git+https://github.com/obra/superpowers.git"],
+  "skills": [".databricks/aitools/skills"],
+  "default_agent": "general",
+  "model": "opencode-go/deepseek-v4-pro",
+  "small_model": "opencode-go/deepseek-v4-flash",
+  "agent": {
+    "plan":       { "model": "opencode-go/deepseek-v4-pro" },
+    "build":      { "model": "opencode-go/deepseek-v4-pro" },
+    "general":    { "model": "opencode-go/deepseek-v4-pro" },
+    "explore":    { "model": "opencode-go/deepseek-v4-flash" },
+    "scout":      { "model": "opencode-go/deepseek-v4-flash" },
+    "title":      { "model": "opencode-go/mimo-v2.5" },
+    "summary":    { "model": "opencode-go/deepseek-v4-flash" },
+    "compaction": { "model": "opencode-go/mimo-v2.5" }
+  },
+  "mcp": {
+    "github": {
+      "type": "remote",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "enabled": true,
+      "headers": { "Authorization": "Bearer {env:GITHUB_TOKEN}" }
+    }
+  },
+  "permission": {
+    "read": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "bash": "allow",
+    "edit": "allow",
+    "external_directory": {
+      "/Users/bharathk/projects/**": "allow"
+    }
+  }
+}
