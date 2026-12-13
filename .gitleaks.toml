@@ -1,0 +1,6 @@
+[allowlist]
+description = "Allowlist for known non-secret repository values"
+paths = [
+    '''uv\.lock''',
+    '''\.venv/.*'''
+]

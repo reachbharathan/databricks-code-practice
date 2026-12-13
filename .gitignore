@@ -3,3 +3,35 @@ __pycache__/
 Bin/
 .dev/
 social-preview.jpg
+# local files / secrets
+.env
+.env.local
+.envrc
+.direnv/
+
+# Python / uv
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.coverage
+coverage.xml
+
+# OpenCode development tooling
+.opencode/node_modules/
+.opencode/package.json
+.opencode/package-lock.json
+.opencode/bun.lock
+
+# Superpowers session state
+.superpowers/
+
+# Personal material
+personal-folder/
+
+# Databricks skills published by `databricks aitools` (tool-managed; re-fetch with
+# `databricks aitools install --path .databricks/aitools/skills`)
+.databricks/
+
+# Claude Code skill symlinks into .databricks (tool-managed)
+.claude/
