@@ -27,7 +27,7 @@ coverage.xml
 .superpowers/
 
 # Personal material
-personal-folder/
+personal_folder/
 *_playground.py
 *_playground.ipynb
 
