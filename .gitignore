@@ -28,6 +28,8 @@ coverage.xml
 
 # Personal material
 personal-folder/
+*_playground.py
+*_playground.ipynb
 
 # Databricks skills published by `databricks aitools` (tool-managed; re-fetch with
 # `databricks aitools install --path .databricks/aitools/skills`)
