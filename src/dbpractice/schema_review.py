@@ -15,15 +15,24 @@ Usage from a Databricks notebook in a Git folder:
     )
     sys.path.append("/Workspace" + notebook_path.split("/notebooks/")[0] + "/src")
 
-    from dbpractice.schema_review import apply_casts, review_schema
+    from dbpractice.schema_review import review_schema
 
     df = spark.read.format("delta").load("/Volumes/apparel_store/00_landing/streaming/customers/")
-    decisions = review_schema(df)
-    df_typed = apply_casts(df, decisions)
+    plan = review_schema(df)
+    plan.to_ddl()          # "customer_id int, email string, ..."
+    plan.to_json()         # JSON schema string
+    df_typed = plan.apply(df)
 
 Interactive review is for exploration only: a scheduled job or pipeline cannot
 answer prompts, so the final code must hardcode the chosen types.
 """
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
 
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
@@ -31,10 +40,20 @@ from pyspark.sql.types import (
     ArrayType,
     BinaryType,
     BooleanType,
+    ByteType,
+    DataType,
     DateType,
+    DecimalType,
+    DoubleType,
+    FloatType,
+    IntegerType,
+    LongType,
     MapType,
     NumericType,
+    ShortType,
     StringType,
+    StructField,
+    StructType,
     TimestampType,
 )
 
@@ -54,6 +73,42 @@ CANDIDATES = {
 }
 
 INT_MAX = 2**31 - 1
+
+_SIMPLE_TYPES = {
+    "bigint": LongType,
+    "long": LongType,
+    "int": IntegerType,
+    "integer": IntegerType,
+    "smallint": ShortType,
+    "short": ShortType,
+    "tinyint": ByteType,
+    "byte": ByteType,
+    "double": DoubleType,
+    "float": FloatType,
+    "string": StringType,
+    "timestamp": TimestampType,
+    "date": DateType,
+    "boolean": BooleanType,
+}
+
+_DECIMAL_RE = re.compile(r"^decimal\(\s*(\d+)\s*,\s*(\d+)\s*\)$")
+
+
+def _parse_type(type_str: str) -> DataType:
+    """Turn a type name such as ``int`` or ``decimal(10,2)`` into a DataType.
+
+    Built from a mapping rather than ``StructType.fromDDL``, which needs an
+    active Spark session.
+    """
+    key = type_str.strip().lower()
+    if key in _SIMPLE_TYPES:
+        return _SIMPLE_TYPES[key]()
+    match = _DECIMAL_RE.match(key)
+    if match:
+        return DecimalType(int(match.group(1)), int(match.group(2)))
+    raise ValueError(
+        f"Unsupported type {type_str!r}. Use one of {sorted(_SIMPLE_TYPES)} or decimal(p,s)."
+    )
 
 
 def _decide(answer: str, options: list[str], inferred: str) -> str:
@@ -132,10 +187,11 @@ def review_schema(
     input_fn=input,
     sample_rows: int = 200,
     n_samples: int = 5,
-) -> dict[str, str]:
+) -> SchemaPlan:
     """Ask, column by column, whether the stored type is right.
 
-    Returns ``{column: target_type}`` for :func:`apply_casts`.
+    Returns a :class:`SchemaPlan` holding column order, source types and the
+    chosen target types.
     """
     candidates = CANDIDATES if candidates is None else candidates
     stats = describe_columns(df, sample_rows=sample_rows, n_samples=n_samples)
@@ -172,7 +228,7 @@ def review_schema(
     print("\nDecisions:")
     for name, target in decisions.items():
         print(f"  {name}: {target}")
-    return decisions
+    return SchemaPlan.from_df(df, decisions)
 
 
 def apply_casts(df: DataFrame, decisions: dict[str, str]) -> DataFrame:
@@ -181,3 +237,95 @@ def apply_casts(df: DataFrame, decisions: dict[str, str]) -> DataFrame:
         if target and target.lower() != "skip":
             df = df.withColumn(name, F.col(name).cast(target))
     return df
+
+
+def _target_type(field: StructField, decisions: dict[str, str]) -> str:
+    """Chosen type for a column, or its stored type when it was skipped."""
+    target = decisions.get(field.name)
+    if target and target.strip().lower() != "skip":
+        return target.strip()
+    return field.dataType.simpleString()
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    """One reviewed column: its stored type and the chosen target type."""
+
+    name: str
+    source_type: str
+    nullable: bool
+    target_type: str
+
+
+@dataclass(frozen=True)
+class SchemaPlan:
+    """A reviewed schema, self-contained so the exports need no DataFrame.
+
+    It holds column order, each column's stored type, its nullability and the
+    chosen target type. ``to_struct`` marks every field nullable, which is the
+    permissive choice for a read schema; enforce NOT NULL with expectations or
+    table constraints instead.
+    """
+
+    columns: list[ColumnSpec]
+
+    @classmethod
+    def from_df(cls, df: DataFrame, decisions: dict[str, str]) -> SchemaPlan:
+        """Capture a DataFrame's schema plus the chosen target types."""
+        return cls(
+            [
+                ColumnSpec(
+                    name=field.name,
+                    source_type=field.dataType.simpleString(),
+                    nullable=field.nullable,
+                    target_type=_target_type(field, decisions),
+                )
+                for field in df.schema.fields
+            ]
+        )
+
+    def to_struct(self) -> StructType:
+        """StructType for ``spark.read.schema(...)``; every field is nullable."""
+        return StructType(
+            [
+                StructField(column.name, _parse_type(column.target_type), True)
+                for column in self.columns
+            ]
+        )
+
+    def to_ddl(self) -> str:
+        """DDL string such as ``"customer_id int, email string"``."""
+        return ", ".join(f"{column.name} {column.target_type}" for column in self.columns)
+
+    def to_json(self, indent: int | None = 2) -> str:
+        """JSON schema string. Read it back with ``StructType.fromJson``."""
+        return json.dumps(json.loads(self.to_struct().json()), indent=indent)
+
+    def apply(self, df: DataFrame) -> DataFrame:
+        """Cast the columns whose target type differs from the stored type."""
+        missing = [column.name for column in self.columns if column.name not in df.columns]
+        if missing:
+            raise ValueError(f"DataFrame is missing columns: {missing}")
+        for column in self.columns:
+            if column.target_type != column.source_type:
+                df = df.withColumn(column.name, F.col(column.name).cast(column.target_type))
+        return df
+
+    def save(self, path: str | Path) -> None:
+        """Write the JSON schema to a file."""
+        Path(path).write_text(self.to_json())
+
+
+def to_struct(df: DataFrame, decisions: dict[str, str]) -> StructType:
+    """StructType from a DataFrame and decisions. See :meth:`SchemaPlan.to_struct`."""
+    return SchemaPlan.from_df(df, decisions).to_struct()
+
+
+def to_ddl(df: DataFrame, decisions: dict[str, str]) -> str:
+    """DDL string from a DataFrame and decisions. See :meth:`SchemaPlan.to_ddl`."""
+    return SchemaPlan.from_df(df, decisions).to_ddl()
+
+
+def to_json(df: DataFrame, decisions: dict[str, str], indent: int | None = 2) -> str:
+    """JSON schema from a DataFrame and decisions. See :meth:`SchemaPlan.to_json`."""
+    return SchemaPlan.from_df(df, decisions).to_json(indent=indent)
