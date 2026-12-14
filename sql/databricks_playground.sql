@@ -1,3 +1,0 @@
--- Problem:
--- Source:
--- Dialect: Databricks
