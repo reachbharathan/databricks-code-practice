@@ -13,7 +13,7 @@ concepts/                       # Own markdown notes, one file per topic
 
 src/dbpractice/                 # Own Python package, imported by notebooks
   schema_review.py              # Interactive schema review for any DataFrame
-sql/                            # Own SQL playground (sqlfluff, dialect: databricks)
+sql/                            # Own SQL checks (sqlfluff, dialect: databricks)
 scripts/                        # Own helper scripts
 tests/                          # pytest tests for src/ and scripts/
 
@@ -52,11 +52,18 @@ docs/
 | Item         | Pattern                                | Example                      |
 |--------------|----------------------------------------|------------------------------|
 | Concept note | `concepts/<category>/<snake_case>.md`  | `concepts/spark/shuffle.md`  |
-| SQL file     | `sql/<snake_case>.sql`                 | `sql/databricks_playground.sql` |
+| SQL file     | `sql/<snake_case>.sql`                 | `sql/databricks_validate.sql` |
 | Script       | `scripts/<snake_case>.py`              | `scripts/example.py`         |
 | Test         | `tests/test_<script>.py`               | `tests/test_example.py`      |
 
 Categories: `fundamentals`, `python`, `spark`, `sql`, `ecosystem`.
+
+### Playground files are ignored
+
+Files named `*_playground.py`, `*_playground.ipynb` or `*_playground.sql` are
+gitignored. Use that suffix for scratch files created in the Databricks UI, so
+they never show up as changes or cause merge conflicts. Committed SQL uses
+`*_validate.sql` instead, for example `sql/databricks_validate.sql`.
 
 ## Notebook Conventions (upstream material)
 
