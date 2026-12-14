@@ -16,6 +16,7 @@ RAW_SALES_PATH = f"{RAW_STREAMING_PATH}/sales"
 RAW_CUSTOMERS_PATH = f"{RAW_STREAMING_PATH}/customers"
 RAW_PRODUCTS_PATH = f"{RAW_STREAMING_PATH}/items"
 RAW_STORES_PATH = f"{RAW_STREAMING_PATH}/stores"
+SCHEMAS_PATH = f"{RAW_STREAMING_PATH}/schemas"
 
 # -----------------------------------------
 # All table names
